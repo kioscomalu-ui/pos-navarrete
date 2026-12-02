@@ -24,6 +24,15 @@ export async function cajasAbiertasDetalle(): Promise<CajaAbiertaDetalle[]> {
   return (data ?? []) as CajaAbiertaDetalle[];
 }
 
+export async function cajasSinCerrarDetalle(): Promise<CajaAbiertaDetalle[]> {
+  const supabase = await createClient();
+  const hoy = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const { data } = await supabase.rpc('cajas_abiertas_detalle');
+  const todas = (data ?? []) as CajaAbiertaDetalle[];
+  // Cajas de días anteriores (no de hoy)
+  return todas.filter((c) => c.fecha < hoy);
+}
+
 export async function cerrarCajaAdmin(
   cajaId: string,
   motivo: string,
