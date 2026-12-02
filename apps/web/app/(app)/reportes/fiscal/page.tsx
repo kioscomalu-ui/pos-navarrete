@@ -27,6 +27,8 @@ const ETIQUETA_METODO: Record<string, string> = {
   cuenta_corriente: 'Cta. corriente',
 };
 
+const METODOS_POSNET = new Set(['posnet', 'billetera']);
+
 export default async function ReporteFiscal({
   searchParams,
 }: {
@@ -55,6 +57,33 @@ export default async function ReporteFiscal({
     { total: 0, neto21: 0, iva21: 0, neto105: 0, iva105: 0 },
   );
 
+  // Resumen por sucursal: efectivo vs posnet+billetera
+  type ResumenSucursal = {
+    sucursal: string;
+    efectivo: number;
+    posnet: number; // posnet + billetera
+    total: number;
+  };
+  const resumenMap = new Map<string, ResumenSucursal>();
+  for (const f of filas) {
+    if (!resumenMap.has(f.sucursal)) {
+      resumenMap.set(f.sucursal, { sucursal: f.sucursal, efectivo: 0, posnet: 0, total: 0 });
+    }
+    const r = resumenMap.get(f.sucursal)!;
+    const monto = Number(f.total);
+    r.total += monto;
+    if (f.metodo === 'efectivo') r.efectivo += monto;
+    else if (METODOS_POSNET.has(f.metodo)) r.posnet += monto;
+    // cuenta_corriente no suma a ninguna columna especial pero sí al total
+  }
+  const resumen = Array.from(resumenMap.values()).sort((a, b) =>
+    a.sucursal.localeCompare(b.sucursal),
+  );
+  const resumenTotal = resumen.reduce(
+    (a, r) => ({ efectivo: a.efectivo + r.efectivo, posnet: a.posnet + r.posnet, total: a.total + r.total }),
+    { efectivo: 0, posnet: 0, total: 0 },
+  );
+
   return (
     <div className="space-y-6">
       <SelectorRango />
@@ -79,6 +108,59 @@ export default async function ReporteFiscal({
         <Tarjeta etiqueta="IVA 21%" valor={formatearPrecio(totales.iva21)} />
         <Tarjeta etiqueta="IVA 10,5%" valor={formatearPrecio(totales.iva105)} />
       </div>
+
+      {/* Resumen por sucursal */}
+      {resumen.length > 0 && (
+        <div className="bg-white border border-neutral-200 rounded overflow-hidden">
+          <div className="px-4 py-3 border-b border-neutral-100">
+            <h2 className="text-sm font-semibold text-neutral-700">Resumen por sucursal</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide">
+                <tr>
+                  <th className="text-left font-medium px-4 py-2.5">Sucursal</th>
+                  <th className="text-right font-medium px-4 py-2.5">Efectivo</th>
+                  <th className="text-right font-medium px-4 py-2.5">Posnet + Billetera</th>
+                  <th className="text-right font-medium px-4 py-2.5">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {resumen.map((r) => (
+                  <tr key={r.sucursal} className="hover:bg-neutral-50">
+                    <td className="px-4 py-2.5 font-medium">{r.sucursal}</td>
+                    <td className="px-4 py-2.5 text-right font-mono">
+                      {formatearPrecio(r.efectivo)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono">
+                      {formatearPrecio(r.posnet)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold">
+                      {formatearPrecio(r.total)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="bg-neutral-50 border-t-2 border-neutral-300">
+                <tr>
+                  <td className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                    Total general
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold">
+                    {formatearPrecio(resumenTotal.efectivo)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono font-semibold">
+                    {formatearPrecio(resumenTotal.posnet)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono font-bold text-lg">
+                    {formatearPrecio(resumenTotal.total)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="flex justify-end">
         <AccionesFiscal filas={filas} desde={rango.desde} hasta={rango.hasta} />
