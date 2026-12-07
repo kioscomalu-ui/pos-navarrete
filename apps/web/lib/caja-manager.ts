@@ -158,7 +158,7 @@ export async function reconciliarCajasLocales(
 
   const { data, error } = await supabase
     .from('cajas_vendedor')
-    .select('id, estado')
+    .select('id, estado, efectivo_inicial')
     .in(
       'id',
       abiertas.map((c) => c.id),
@@ -166,11 +166,41 @@ export async function reconciliarCajasLocales(
 
   if (error || !data) return 0;
 
+  const locales = new Map(abiertas.map((c) => [c.id, c]));
   let corregidas = 0;
 
-  for (const fila of data as { id: string; estado: string }[]) {
+  for (const fila of data as {
+    id: string;
+    estado: string;
+    efectivo_inicial: number | string;
+  }[]) {
+    const local = locales.get(fila.id);
+    if (!local) continue;
+
+    const cambios: Partial<CajaLocal> = {};
+
     if (fila.estado === 'cerrada') {
-      await dbLocal.cajas.update(fila.id, { estado: 'cerrada' });
+      cambios.estado = 'cerrada';
+    }
+
+    /*
+     * El fondo inicial también se toma del servidor.
+     *
+     * Valentina abrió la caja del 07/12 con 540.400.020.000 en vez de
+     * 5.500. Corregirlo en la base no alcanzaba: el dispositivo cierra
+     * con SU copia, así que el arqueo le habría dado un faltante
+     * imposible. Para el registro de la caja manda el servidor.
+     */
+    const delServidor = Number(fila.efectivo_inicial);
+    if (
+      Number.isFinite(delServidor) &&
+      Math.abs(delServidor - local.efectivoInicial) > 0.009
+    ) {
+      cambios.efectivoInicial = delServidor;
+    }
+
+    if (Object.keys(cambios).length > 0) {
+      await dbLocal.cajas.update(fila.id, cambios);
       corregidas++;
     }
   }
