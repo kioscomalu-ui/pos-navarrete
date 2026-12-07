@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import {
   dbLocal,
   siguienteNumero,
+  codigoDispositivo,
   type ClienteLocal,
   type ReciboLocal,
 } from './db-local';
@@ -69,9 +70,21 @@ export async function registrarPago(
 ): Promise<ReciboLocal> {
   if (monto <= 0) throw new Error('El monto tiene que ser mayor a cero');
 
+  /*
+   * El contador del recibo vive en la base local de cada dispositivo,
+   * así que dos equipos del mismo punto de venta emitían el mismo
+   * número. El segundo en subir chocaba contra la restricción única y
+   * el recibo quedaba atrapado: el cliente seguía figurando con una
+   * deuda que ya había pagado.
+   *
+   * El código del equipo los separa, igual que en la factura y el
+   * remito.
+   */
+  const equipo = await codigoDispositivo();
   const n = await siguienteNumero(`recibo:${puntoVenta}`);
   const numeroRecibo =
-    `R${String(puntoVenta).padStart(4, '0')}-${String(n).padStart(8, '0')}`;
+    `R${String(puntoVenta).padStart(4, '0')}-${equipo}-` +
+    `${String(n).padStart(8, '0')}`;
 
   const saldoNuevo = new Decimal(cliente.saldo)
     .minus(monto)

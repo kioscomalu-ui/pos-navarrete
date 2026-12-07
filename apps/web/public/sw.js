@@ -1,4 +1,4 @@
-const CACHE = 'navarrete-v4';
+const CACHE = 'navarrete-v5';
 
 // Al instalar, tomar el control enseguida
 self.addEventListener('install', (event) => {
