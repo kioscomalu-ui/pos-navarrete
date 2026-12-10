@@ -4,6 +4,7 @@ import { getSesion, puedeEditarCatalogo } from '@/lib/sesion';
 import { formatearPrecio } from '@pos/shared/constants/empresa';
 import { calcularMargen } from '@pos/shared/utils/calcular-precio';
 import { BotonPedirStock } from '@/components/chat/BotonPedirStock';
+import { BotonActivoArticulo } from '@/components/articulos/BotonActivoArticulo';
 
 const SELECT_ARTICULO = `
   id, codigo_barras, codigo_interno, nombre, unidad, activo,
@@ -205,6 +206,7 @@ export default async function ArticulosPage({
                 <th className="text-right font-medium px-4 py-2.5">Margen</th>
                 <th className="text-right font-medium px-4 py-2.5">Stock</th>
                 <th className="w-16 px-4 py-2.5"></th>
+                <th className="w-24 px-4 py-2.5"></th>
               </tr>
             </thead>
 
@@ -219,6 +221,7 @@ export default async function ArticulosPage({
                   index={i}
                   sucursalId={sesion.sucursalId}
                   ctxChat={ctxChat}
+                  puedeEditar={puedeEditar}
                   codigoProveedor={mapaCodigoProveedor.get(a.id)}
                 />
               ))}
@@ -230,6 +233,7 @@ export default async function ArticulosPage({
                   index={articulosProveedor.length + i}
                   sucursalId={sesion.sucursalId}
                   ctxChat={ctxChat}
+                  puedeEditar={puedeEditar}
                 />
               ))}
             </tbody>
@@ -308,12 +312,14 @@ function FilaArticulo({
   index,
   sucursalId,
   ctxChat,
+  puedeEditar,
   codigoProveedor,
 }: {
   articulo: any;
   index: number;
   sucursalId: string;
   ctxChat: { usuarioId: string; nombreUsuario: string; sucursalId: string };
+  puedeEditar: boolean;
   codigoProveedor?: string;
 }) {
   const costo = Number(a.costo_unitario);
@@ -388,6 +394,16 @@ function FilaArticulo({
           articulo={{ id: a.id, nombre: a.nombre }}
           ctx={ctxChat}
         />
+      </td>
+
+      <td className="px-4 py-2.5 text-right">
+        {puedeEditar && (
+          <BotonActivoArticulo
+            id={a.id}
+            activo={a.activo}
+            nombre={a.nombre}
+          />
+        )}
       </td>
     </tr>
   );

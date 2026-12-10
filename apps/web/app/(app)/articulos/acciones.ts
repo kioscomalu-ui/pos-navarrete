@@ -185,12 +185,26 @@ export async function guardarArticulo(
   redirect('/articulos');
 }
 
+/**
+ * Da de baja un artículo o lo reactiva. Nunca borra: el artículo
+ * conserva su historial de ventas, costos y proveedores, y solo deja
+ * de ofrecerse en la caja y en el catálogo.
+ */
 export async function alternarActivoArticulo(id: string, activo: boolean) {
   const sesion = await getSesion();
-  if (!puedeEditarCatalogo(sesion.rol)) return;
+  if (!puedeEditarCatalogo(sesion.rol)) {
+    throw new Error('Tu rol no puede dar de baja artículos');
+  }
 
   const supabase = await createClient();
-  await supabase.from('articulos').update({ activo }).eq('id', id);
+  const { error } = await supabase
+    .from('articulos')
+    .update({ activo })
+    .eq('id', id);
+
+  // Antes el error se descartaba: el botón no hacía nada y nadie
+  // sabía por qué.
+  if (error) throw new Error(error.message);
 
   revalidatePath('/articulos');
   revalidatePath(`/articulos/${id}`);
