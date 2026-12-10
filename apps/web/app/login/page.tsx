@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
@@ -79,6 +80,13 @@ export default function Login() {
           >
             {cargando ? 'Entrando…' : 'Entrar'}
           </button>
+
+          <Link
+            href="/recuperar"
+            className="block text-center text-sm text-neutral-600 hover:text-neutral-900"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
         </div>
       </div>
     </main>
