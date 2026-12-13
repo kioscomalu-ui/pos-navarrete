@@ -13,7 +13,11 @@ export default async function NuevoArticulo() {
     await Promise.all([
       supabase.from('categorias_articulos').select('id, nombre').order('nombre'),
       supabase.from('proveedores').select('id, nombre').eq('activo', true).order('nombre'),
-      supabase.from('sucursales').select('regla_redondeo').eq('id', sesion.sucursalId).single(),
+      supabase
+        .from('sucursales')
+        .select('regla_redondeo, margen_default')
+        .eq('id', sesion.sucursalId)
+        .single(),
     ]);
 
   return (
@@ -23,6 +27,10 @@ export default async function NuevoArticulo() {
         categorias={categorias ?? []}
         proveedores={proveedores ?? []}
         reglaDefault={sucursal?.regla_redondeo ?? 'al_peso'}
+        /* El margen que se configuró al crear la sucursal. Sin esto el
+           formulario caía en su valor de respaldo y había que
+           corregirlo a mano en cada alta. */
+        margenDefault={Number(sucursal?.margen_default ?? 30)}
       />
     </div>
   );
