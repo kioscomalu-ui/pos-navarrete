@@ -127,9 +127,12 @@ export function FormArticulo({
 
   const precioMostrado = precioManual ? precioFijo : calculado.precioFinal;
 
+  /* El costo es neto y el precio lleva IVA, así que hay que quitarle
+     el IVA al precio antes de comparar. Si no, el margen sale muy por
+     encima del real. */
   const margenReal = useMemo(
-    () => calcularMargen(costo, precioMostrado),
-    [costo, precioMostrado],
+    () => calcularMargen(costo, precioMostrado, alicuotaIva),
+    [costo, precioMostrado, alicuotaIva],
   );
 
   const margenBajo = margenReal.porcentaje < 10;
@@ -670,12 +673,20 @@ export function FormArticulo({
                     </span>
                   </div>
 
+                  <p className="num text-xs mt-1 text-right text-tiza/60">
+                    sin IVA {formatearPrecio(margenReal.precioNeto)} · IVA{' '}
+                    {formatearPrecio(margenReal.iva)}
+                  </p>
+
                   <p
-                    className={`num text-xs mt-1 text-right ${
+                    className={`num text-xs mt-0.5 text-right ${
                       margenBajo ? 'text-ambar-dial' : 'text-tiza/60'
                     }`}
                   >
-                    margen real {margenReal.porcentaje}% · IVA {alicuotaIva}%
+                    ganancia {formatearPrecio(margenReal.absoluto)} ·{' '}
+                    <span className="font-medium">
+                      margen real {margenReal.porcentaje}%
+                    </span>
                   </p>
                 </div>
               </>

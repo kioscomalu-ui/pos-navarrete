@@ -47,17 +47,44 @@ function aplicarRedondeo(precio: Decimal, regla: ReglaRedondeo): Decimal {
   }
 }
 
-/** Margen real entre costo y precio de venta */
-export function calcularMargen(costo: number, precio: number) {
+/**
+ * Margen real entre el costo y el precio de venta.
+ *
+ * El costo que se carga en el sistema es NETO, sin IVA, porque el IVA
+ * de la compra es crédito fiscal y no es un costo. El precio de venta,
+ * en cambio, es el que paga el cliente: lleva el IVA adentro.
+ *
+ * Compararlos de frente infla el margen. Un artículo de $4.795,35 de
+ * costo que se vende a $8.700 parecía dejar 81,43%, cuando en realidad
+ * deja 49,94%: de esos $8.700, $1.509,92 son IVA que va a ARCA.
+ *
+ * Pasando la alícuota, el precio se lleva a neto antes de comparar.
+ * Sin alícuota se mantiene el cálculo viejo, para no romper a quien
+ * todavía no la pasa.
+ */
+export function calcularMargen(
+  costo: number,
+  precio: number,
+  alicuotaIva?: number,
+) {
   const c = new Decimal(costo);
-  const p = new Decimal(precio);
-  const absoluto = p.minus(c);
+
+  const iva = new Decimal(alicuotaIva ?? 0);
+  const precioNeto = iva.isZero()
+    ? new Decimal(precio)
+    : new Decimal(precio).div(iva.div(100).plus(1));
+
+  const absoluto = precioNeto.minus(c);
 
   return {
     absoluto: absoluto.toDecimalPlaces(2).toNumber(),
     porcentaje: c.isZero()
       ? 0
       : absoluto.div(c).times(100).toDecimalPlaces(2).toNumber(),
+    /** Lo que queda del precio una vez descontado el IVA */
+    precioNeto: precioNeto.toDecimalPlaces(2).toNumber(),
+    /** El IVA contenido en el precio de venta */
+    iva: new Decimal(precio).minus(precioNeto).toDecimalPlaces(2).toNumber(),
   };
 }
 

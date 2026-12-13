@@ -8,7 +8,7 @@ import { BotonActivoArticulo } from '@/components/articulos/BotonActivoArticulo'
 
 const SELECT_ARTICULO = `
   id, codigo_barras, codigo_interno, nombre, unidad, activo,
-  costo_unitario, precio_venta_final, stock_minimo,
+  costo_unitario, precio_venta_final, stock_minimo, alicuota_iva,
   categorias_articulos(nombre),
   stock_sucursal(cantidad_disponible, sucursal_id)
 `;
@@ -324,7 +324,9 @@ function FilaArticulo({
 }) {
   const costo = Number(a.costo_unitario);
   const precio = Number(a.precio_venta_final ?? 0);
-  const margen = calcularMargen(costo, precio);
+  // El costo es neto y el precio lleva IVA: sin descontarlo, el
+  // margen de la columna sale muy por encima del real.
+  const margen = calcularMargen(costo, precio, Number(a.alicuota_iva ?? 0));
 
   const stock = (a.stock_sucursal as StockFila[])?.find(
     (s) => s.sucursal_id === sucursalId,
