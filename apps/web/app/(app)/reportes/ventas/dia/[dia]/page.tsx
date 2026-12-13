@@ -13,6 +13,8 @@ interface LineaArticulo {
   unidad: string;
   precio: number;
   subtotal: number;
+  /** El subtotal sin IVA, que es contra lo que se mide la ganancia */
+  neto: number;
   costo: number;
   ganancia: number;
 }
@@ -30,6 +32,7 @@ interface FilaDetalle {
   billetera: number;
   cuenta_corriente: number;
   total: number;
+  neto: number;
   costo: number;
   ganancia: number;
   articulos: LineaArticulo[];
@@ -91,13 +94,15 @@ export default async function DetalleDia({
   const totales = filas.reduce(
     (acc, f) => ({
       total: acc.total + Number(f.total),
+      neto: acc.neto + Number(f.neto ?? 0),
       costo: acc.costo + Number(f.costo),
       ganancia: acc.ganancia + Number(f.ganancia),
     }),
-    { total: 0, costo: 0, ganancia: 0 },
+    { total: 0, neto: 0, costo: 0, ganancia: 0 },
   );
 
-  const margen = totales.total ? (totales.ganancia / totales.total) * 100 : 0;
+  // El margen va contra lo vendido sin IVA, no contra el facturado
+  const margen = totales.neto ? (totales.ganancia / totales.neto) * 100 : 0;
 
   // Mediodía, para que ningún corrimiento de zona cambie el día
   const fechaLegible = FECHA_LARGA.format(new Date(`${dia}T12:00:00-03:00`));
@@ -162,7 +167,8 @@ export default async function DetalleDia({
               {filas.map((f) => {
                 const total = Number(f.total);
                 const ganancia = Number(f.ganancia);
-                const margenFila = total ? (ganancia / total) * 100 : 0;
+                const netoFila = Number(f.neto ?? 0);
+                const margenFila = netoFila ? (ganancia / netoFila) * 100 : 0;
                 const articulos = f.articulos ?? [];
 
                 return (

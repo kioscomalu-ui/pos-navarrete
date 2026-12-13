@@ -21,6 +21,7 @@ interface FilaVentas {
   posnet: number;
   billetera: number;
   cuenta_corriente: number;
+  neto: number;
   costo: number;
   ganancia: number;
 }
@@ -78,6 +79,7 @@ export default async function ReporteVentas({
       posnet: acc.posnet + Number(f.posnet),
       billetera: acc.billetera + Number(f.billetera),
       cuentaCorriente: acc.cuentaCorriente + Number(f.cuenta_corriente ?? 0),
+      neto: acc.neto + Number(f.neto ?? 0),
       costo: acc.costo + Number(f.costo ?? 0),
       ganancia: acc.ganancia + Number(f.ganancia ?? 0),
     }),
@@ -88,14 +90,16 @@ export default async function ReporteVentas({
       posnet: 0,
       billetera: 0,
       cuentaCorriente: 0,
+      neto: 0,
       costo: 0,
       ganancia: 0,
     },
   );
 
-  // Margen sobre lo vendido, no sobre el costo: es el número que
-  // responde "de cada cien pesos que entraron, cuántos quedaron".
-  const margen = totales.total ? (totales.ganancia / totales.total) * 100 : 0;
+  /* El margen se mide contra lo vendido SIN IVA. Contra el facturado
+     mezclaría una ganancia ya neta con un total que lleva el IVA
+     adentro, y daría siempre por debajo de lo real. */
+  const margen = totales.neto ? (totales.ganancia / totales.neto) * 100 : 0;
 
   const maximo = Math.max(...filas.map((f) => Number(f.total)), 1);
   const maximoRanking = Math.max(...filasRanking.map((f) => Number(f.total)), 1);
@@ -163,6 +167,10 @@ export default async function ReporteVentas({
               valor={formatearPrecio(totales.ganancia)}
               nota={`margen ${margen.toFixed(1)}%`}
               destacar
+            />
+            <Tarjeta
+              etiqueta="Vendido sin IVA"
+              valor={formatearPrecio(totales.neto)}
             />
             <Tarjeta
               etiqueta="Costo de lo vendido"

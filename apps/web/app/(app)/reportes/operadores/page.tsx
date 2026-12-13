@@ -22,6 +22,7 @@ interface FilaOperador {
   posnet: number;
   billetera: number;
   cuenta_corriente: number;
+  neto: number;
   costo: number;
   ganancia: number;
 }
@@ -55,6 +56,7 @@ export default async function ReporteOperadores({
       posnet: acc.posnet + Number(f.posnet),
       billetera: acc.billetera + Number(f.billetera),
       cuentaCorriente: acc.cuentaCorriente + Number(f.cuenta_corriente),
+      neto: acc.neto + Number(f.neto ?? 0),
       ganancia: acc.ganancia + Number(f.ganancia),
     }),
     {
@@ -64,6 +66,7 @@ export default async function ReporteOperadores({
       posnet: 0,
       billetera: 0,
       cuentaCorriente: 0,
+      neto: 0,
       ganancia: 0,
     },
   );
@@ -94,8 +97,8 @@ export default async function ReporteOperadores({
             etiqueta="Ganancia"
             valor={formatearPrecio(totales.ganancia)}
             nota={
-              totales.total
-                ? `margen ${((totales.ganancia / totales.total) * 100).toFixed(1)}%`
+              totales.neto
+                ? `margen ${((totales.ganancia / totales.neto) * 100).toFixed(1)}%`
                 : undefined
             }
             destacar
@@ -134,7 +137,9 @@ export default async function ReporteOperadores({
               {filas.map((f) => {
                 const total = Number(f.total);
                 const ganancia = Number(f.ganancia);
-                const margenFila = total ? (ganancia / total) * 100 : 0;
+                // Contra lo vendido sin IVA, no contra el facturado
+                const neto = Number(f.neto ?? 0);
+                const margenFila = neto ? (ganancia / neto) * 100 : 0;
 
                 return (
                   <tr key={f.vendedor_id} className="hover:bg-neutral-50">
@@ -241,8 +246,8 @@ export default async function ReporteOperadores({
                         {formatearPrecio(totales.ganancia)}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-xs text-neutral-400">
-                        {totales.total
-                          ? ((totales.ganancia / totales.total) * 100).toFixed(1)
+                        {totales.neto
+                          ? ((totales.ganancia / totales.neto) * 100).toFixed(1)
                           : '0.0'}
                         %
                       </td>
