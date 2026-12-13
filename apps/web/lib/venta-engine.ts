@@ -34,6 +34,42 @@ export interface ClienteVenta {
 
 type Escucha = (estado: EstadoCarrito) => void;
 
+/**
+ * Lo que se le recarga al costo en una venta libre.
+ *
+ * La fiambrería vende a granel y el precio se arma sumándole un 60%
+ * a lo que se pagó por la mercadería, mirando el total de la factura
+ * (el neto más el IVA). Como el costo exacto de cada pesada no se
+ * puede saber, se lo estima al revés, a partir del precio de venta.
+ *
+ * El granel se compra con factura A, así que el IVA de la compra es
+ * crédito fiscal y el costo que hay que guardar es el NETO, no el
+ * total pagado. Por eso el divisor son dos pasos:
+ *
+ *   precio de venta (con IVA) / 1,21  -> lo que queda de la venta
+ *   eso                       / 1,60  -> el costo neto estimado
+ *
+ * O sea precio / 1,936. Con ese número el margen real da justo el
+ * 60%, porque el IVA de la compra y el de la venta se compensan.
+ * Si se dividiera solo por 1,60 el margen real caería al 32% y el
+ * reporte mostraría una ganancia que no existe.
+ *
+ * Antes la venta libre guardaba costo cero y los reportes contaban
+ * todo como ganancia. Con $9,8 millones mensuales pasando por ahí,
+ * eso inflaba la ganancia en unos $6,1 millones por mes.
+ *
+ * Es una estimación y se nota en los números, pero es mucho más
+ * cercana que cero. El mismo porcentaje vale para las dos sucursales.
+ */
+const RECARGO_VENTA_LIBRE = 60;
+const IVA_VENTA_LIBRE = 21;
+
+/** precio con IVA -> costo neto estimado. Son 1,60 x 1,21 = 1,936. */
+const DIVISOR_VENTA_LIBRE = new Decimal(RECARGO_VENTA_LIBRE)
+  .div(100)
+  .plus(1)
+  .times(new Decimal(IVA_VENTA_LIBRE).div(100).plus(1));
+
 export class VentaEngine {
   private items = new Map<string, ItemCarrito>();
   private escuchas = new Set<Escucha>();
@@ -147,7 +183,10 @@ export class VentaEngine {
       precioUnitario: monto,
       descuentoPorcentaje: 0,
       subtotal: new Decimal(monto).times(cant).toDecimalPlaces(2).toNumber(),
-      costoUnitarioSnapshot: 0,
+      costoUnitarioSnapshot: new Decimal(monto)
+        .div(DIVISOR_VENTA_LIBRE)
+        .toDecimalPlaces(4)
+        .toNumber(),
       requiereCantidad: false,
       esGenerico: true,
     };
