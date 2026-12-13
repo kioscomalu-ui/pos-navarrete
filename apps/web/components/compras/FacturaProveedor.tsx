@@ -18,6 +18,8 @@ interface ArticuloCandidato {
   codigoInterno: string | null;
   codigoProveedor: string | null;
   presentacion: string | null;
+  /** Unidades que trae el bulto de este proveedor. null = por unidad */
+  unidadesPorBulto: number | null;
   costoAnterior: number | null;
   costoUnitarioActual: number;
   margenTipo: MargenTipo;
@@ -65,6 +67,7 @@ function desdeArticulo(a: any): ArticuloCandidato {
     codigoBarras: a.codigo_barras ?? null,
     codigoInterno: a.codigo_interno ?? null,
     codigoProveedor: null,
+    unidadesPorBulto: null,
     presentacion: null,
     costoAnterior: null,
     costoUnitarioActual: Number(a.costo_unitario),
@@ -104,7 +107,8 @@ export function FacturaProveedor({ proveedores, reglaRedondeo }: Props) {
       const { data } = await supabase
         .from('articulos_proveedores')
         .select(
-          `articulo_id, codigo_proveedor, costo_proveedor, presentacion, articulos!inner(${CAMPOS_ARTICULO}, activo)`,
+          `articulo_id, codigo_proveedor, costo_proveedor, presentacion, ` +
+            `unidades_por_bulto, articulos!inner(${CAMPOS_ARTICULO}, activo)`,
         )
         .eq('proveedor_id', id)
         .eq('articulos.activo', true)
@@ -116,6 +120,8 @@ export function FacturaProveedor({ proveedores, reglaRedondeo }: Props) {
           id: r.articulo_id,
           codigoProveedor: r.codigo_proveedor,
           presentacion: r.presentacion,
+          unidadesPorBulto:
+            r.unidades_por_bulto != null ? Number(r.unidades_por_bulto) : null,
           costoAnterior:
             r.costo_proveedor != null ? Number(r.costo_proveedor) : null,
         })),
@@ -228,7 +234,13 @@ export function FacturaProveedor({ proveedores, reglaRedondeo }: Props) {
       {
         ...a,
         lineaId: crypto.randomUUID(),
-        unidades: unidadesDePresentacion(a.presentacion),
+        /* El divisor guardado manda. Antes se adivinaba leyendo el
+           texto libre de la presentación ("caja x 12"), que fallaba
+           en cuanto alguien lo escribía distinto. */
+        unidades:
+          a.unidadesPorBulto && a.unidadesPorBulto > 0
+            ? String(a.unidadesPorBulto)
+            : unidadesDePresentacion(a.presentacion),
         costoBulto: '',
         margen: String(a.margenValor),
       },
@@ -321,6 +333,35 @@ export function FacturaProveedor({ proveedores, reglaRedondeo }: Props) {
       });
 
       if (err) throw new Error(err.message);
+
+      /*
+       * Guardar el divisor que se usó, para no tener que volver a
+       * escribirlo en la próxima factura de este proveedor. Va después
+       * del RPC, que es el que crea la relación cuando el artículo no
+       * la tenía.
+       */
+      const divisores = calculados
+        .map((c) => ({
+          articulo_id: c.renglon.id,
+          proveedor_id: proveedorId,
+          unidades_por_bulto: Number(c.renglon.unidades.replace(',', '.')),
+        }))
+        .filter((d) => Number.isFinite(d.unidades_por_bulto) && d.unidades_por_bulto > 0);
+
+      if (divisores.length > 0) {
+        const { error: errorDivisor } = await supabase
+          .from('articulos_proveedores')
+          .upsert(divisores, { onConflict: 'articulo_id,proveedor_id' });
+
+        // Los costos ya se aplicaron: si solo falla esto, se avisa
+        // pero no se pierde la factura.
+        if (errorDivisor) {
+          setError(
+            'Los costos se actualizaron, pero no se pudo guardar las unidades por bulto: ' +
+              errorDivisor.message,
+          );
+        }
+      }
 
       setListo(`${data ?? items.length} artículos actualizados`);
       setRenglones([]);

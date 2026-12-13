@@ -12,6 +12,15 @@ const booleanoDeFormulario = z.preprocess(
   z.boolean(),
 );
 
+/**
+ * Un campo numérico vacío llega como cadena vacía y z.coerce lo
+ * convertiría en 0. Acá un campo vacío es "no lo sé", no cero.
+ */
+const numeroOpcional = z.preprocess(
+  (v) => (v === '' || v === null || v === undefined ? undefined : v),
+  z.coerce.number().min(0).optional(),
+);
+
 const esquema = z.object({
   codigoBarras: z.string().trim().optional(),
   codigoInterno: z.string().trim().optional(),
@@ -37,6 +46,10 @@ const esquema = z.object({
   stockMinimo: z.coerce.number().min(0),
   stockMaximo: z.coerce.number().min(0).optional(),
   proveedorId: z.string().uuid().optional().or(z.literal('')),
+
+  // Datos de la relación con el proveedor, solo al crear el artículo
+  codigoProveedor: z.string().trim().optional(),
+  unidadesPorBulto: numeroOpcional,
 
   esServicioComision: booleanoDeFormulario.optional(),
   comisionPorcentaje: z.coerce.number().min(0).max(100).optional(),
@@ -166,23 +179,72 @@ export async function guardarArticulo(
     alicuota_iva: d.alicuotaIva,
   };
 
-  const { error } = id
-    ? await supabase.from('articulos').update(fila).eq('id', id)
-    : await supabase.from('articulos').insert({ ...fila, activo: true });
+  let articuloId = id;
 
-  if (error) {
-    if (error.code === '23505') {
+  if (id) {
+    const { error } = await supabase.from('articulos').update(fila).eq('id', id);
+    if (error) return errorDeArticulo(error);
+  } else {
+    // Hace falta el id del artículo recién creado para poder dejarlo
+    // relacionado con su proveedor en el mismo paso.
+    const { data, error } = await supabase
+      .from('articulos')
+      .insert({ ...fila, activo: true })
+      .select('id')
+      .single();
+
+    if (error) return errorDeArticulo(error);
+    articuloId = data?.id;
+  }
+
+  /*
+   * Al crear, si se eligió proveedor, queda cargada la relación con
+   * su código y su divisor. Antes el alta guardaba solo el id del
+   * proveedor principal y había que volver a entrar al artículo para
+   * cargar el resto.
+   *
+   * Al editar no se toca: de eso se encarga el panel de proveedores,
+   * que maneja varios a la vez.
+   */
+  if (!id && articuloId && d.proveedorId) {
+    const { error: errorRelacion } = await supabase
+      .from('articulos_proveedores')
+      .upsert(
+        {
+          articulo_id: articuloId,
+          proveedor_id: d.proveedorId,
+          codigo_proveedor: d.codigoProveedor || null,
+          costo_proveedor: d.costoUnitario,
+          unidades_por_bulto: d.unidadesPorBulto ?? null,
+          activo: true,
+        },
+        { onConflict: 'articulo_id,proveedor_id' },
+      );
+
+    // El artículo ya quedó creado: si falla solo la relación, se avisa
+    // en vez de dejar creer que se guardó todo.
+    if (errorRelacion) {
       return {
-        error: 'Ya existe un artículo con ese código de barras',
-        campo: 'codigoBarras',
+        error:
+          'El artículo se creó, pero no se pudo relacionar con el proveedor: ' +
+          errorRelacion.message,
       };
     }
-    return { error: error.message };
   }
 
   revalidatePath('/articulos');
   if (id) revalidatePath(`/articulos/${id}`);
   redirect('/articulos');
+}
+
+function errorDeArticulo(error: { code?: string; message: string }): EstadoForm {
+  if (error.code === '23505') {
+    return {
+      error: 'Ya existe un artículo con ese código de barras',
+      campo: 'codigoBarras',
+    };
+  }
+  return { error: error.message };
 }
 
 /**

@@ -74,6 +74,25 @@ export function FormArticulo({
   );
 
   const [costo, setCosto] = useState(Number(articulo?.costo_unitario ?? 0));
+
+  // Solo para el alta: el costo del bulto y cuántas unidades trae.
+  // El costo del bulto no se guarda, es la cuenta para llegar al
+  // costo por unidad.
+  const [proveedorId, setProveedorId] = useState(
+    articulo?.proveedor_principal_id ?? '',
+  );
+  const [costoBulto, setCostoBulto] = useState('');
+  const [unidadesBulto, setUnidadesBulto] = useState('');
+
+  function recalcularDesdeBulto(total: string, unidades: string) {
+    setCostoBulto(total);
+    setUnidadesBulto(unidades);
+
+    const t = Number(total.replace(',', '.'));
+    const u = Number(unidades.replace(',', '.'));
+
+    if (t > 0 && u > 0) setCosto(Number((t / u).toFixed(4)));
+  }
   const [margenTipo, setMargenTipo] = useState<MargenTipo>(
     articulo?.margen_tipo ?? 'porcentaje',
   );
@@ -309,7 +328,8 @@ export function FormArticulo({
             >
               <select
                 name="proveedorId"
-                defaultValue={articulo?.proveedor_principal_id ?? ''}
+                value={proveedorId}
+                onChange={(e) => setProveedorId(e.target.value)}
                 className="input"
               >
                 <option value="">Sin proveedor</option>
@@ -320,6 +340,68 @@ export function FormArticulo({
                 ))}
               </select>
             </Campo>
+          )}
+
+          {/* Al crear, los datos del proveedor se cargan acá mismo.
+              Editando, de esto se ocupa el panel de proveedores. */}
+          {!esServicio && !articulo && proveedorId && (
+            <div className="rounded-lg bg-papel p-4 space-y-4">
+              <p className="text-xs text-verde-claro">
+                Datos de este proveedor para el artículo
+              </p>
+
+              <div className="grid grid-cols-3 gap-4">
+                <Campo label="Código del proveedor" ayuda="Opcional">
+                  <input
+                    name="codigoProveedor"
+                    className="input"
+                    placeholder="el código de su lista"
+                  />
+                </Campo>
+
+                <Campo label="Costo del bulto" ayuda="No se guarda">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={costoBulto}
+                    onChange={(e) =>
+                      recalcularDesdeBulto(e.target.value, unidadesBulto)
+                    }
+                    className="input num text-right"
+                  />
+                </Campo>
+
+                <Campo label="Unidades por bulto">
+                  <input
+                    name="unidadesPorBulto"
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    value={unidadesBulto}
+                    onChange={(e) =>
+                      recalcularDesdeBulto(costoBulto, e.target.value)
+                    }
+                    className="input num text-right"
+                  />
+                </Campo>
+              </div>
+
+              <p className="text-xs text-verde-claro">
+                {Number(costoBulto.replace(',', '.')) > 0 &&
+                Number(unidadesBulto.replace(',', '.')) > 0 ? (
+                  <>
+                    Costo por unidad:{' '}
+                    <span className="num font-medium">
+                      {formatearPrecio(costo)}
+                    </span>
+                    . Se completó abajo, podés corregirlo a mano.
+                  </>
+                ) : (
+                  'Si cargás el total del bulto y cuántas unidades trae, el costo por unidad se calcula solo.'
+                )}
+              </p>
+            </div>
           )}
 
           <Campo label="Descripción" ayuda="Opcional">

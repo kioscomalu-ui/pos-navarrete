@@ -11,6 +11,11 @@ const esquema = z.object({
   codigoProveedor: z.string().trim().optional(),
   presentacion: z.string().trim().optional(),
   costo: z.coerce.number().min(0, 'El costo no puede ser negativo'),
+  // Unidades que trae el bulto de este proveedor. Vacío = por unidad.
+  unidadesPorBulto: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : v),
+    z.coerce.number().min(0).optional(),
+  ),
   plazoEntrega: z.coerce.number().int().min(0).optional(),
   observaciones: z.string().trim().optional(),
 });
@@ -36,6 +41,7 @@ export async function guardarProveedorArticulo(
       codigo_proveedor: d.codigoProveedor || null,
       presentacion: d.presentacion || null,
       costo_proveedor: d.costo,
+      unidades_por_bulto: d.unidadesPorBulto ?? null,
       plazo_entrega: d.plazoEntrega || null,
       observaciones: d.observaciones || null,
       activo: true,

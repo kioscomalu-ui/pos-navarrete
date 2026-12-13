@@ -32,16 +32,36 @@ interface Props {
 
 export function ProveedoresArticulo({ articuloId, proveedores }: Props) {
   const [filas, setFilas] = useState<FilaProveedor[]>([]);
+
+  // El RPC proveedores_de_articulo no devuelve el divisor, así que se
+  // lee aparte de la tabla. Clave: proveedor_id.
+  const [bultos, setBultos] = useState<Map<string, number | null>>(new Map());
   const [editando, setEditando] = useState<string | null>(null);
   const [agregando, setAgregando] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [pendiente, startTransition] = useTransition();
 
   async function cargar() {
-    const { data } = await supabase.rpc('proveedores_de_articulo', {
-      p_articulo_id: articuloId,
-    });
+    const [{ data }, { data: divisores }] = await Promise.all([
+      supabase.rpc('proveedores_de_articulo', { p_articulo_id: articuloId }),
+      supabase
+        .from('articulos_proveedores')
+        .select('proveedor_id, unidades_por_bulto')
+        .eq('articulo_id', articuloId),
+    ]);
+
     setFilas((data ?? []) as FilaProveedor[]);
+
+    setBultos(
+      new Map(
+        (divisores ?? []).map(
+          (d: { proveedor_id: string; unidades_por_bulto: number | null }) => [
+            d.proveedor_id,
+            d.unidades_por_bulto === null ? null : Number(d.unidades_por_bulto),
+          ],
+        ),
+      ),
+    );
   }
 
   useEffect(() => {
@@ -92,6 +112,7 @@ export function ProveedoresArticulo({ articuloId, proveedores }: Props) {
               articuloId={articuloId}
               proveedores={proveedores}
               inicial={f}
+              unidadesIniciales={bultos.get(f.proveedor_id) ?? null}
               onListo={async () => {
                 setEditando(null);
                 await cargar();
@@ -140,6 +161,14 @@ export function ProveedoresArticulo({ articuloId, proveedores }: Props) {
                       </span>
                     )}
                     {f.presentacion && <span>{f.presentacion}</span>}
+                    {bultos.get(f.proveedor_id) ? (
+                      <span>
+                        bulto de{' '}
+                        <span className="num">
+                          {bultos.get(f.proveedor_id)}
+                        </span>
+                      </span>
+                    ) : null}
                     {f.plazo_entrega != null && (
                       <span>
                         entrega en <span className="num">{f.plazo_entrega}</span> días
@@ -256,12 +285,14 @@ function FormProveedor({
   articuloId,
   proveedores,
   inicial,
+  unidadesIniciales,
   onListo,
   onCancelar,
 }: {
   articuloId: string;
   proveedores: { id: string; nombre: string }[];
   inicial?: FilaProveedor;
+  unidadesIniciales?: number | null;
   onListo: () => void;
   onCancelar: () => void;
 }) {
@@ -271,6 +302,9 @@ function FormProveedor({
   const [codigo, setCodigo] = useState(inicial?.codigo_proveedor ?? '');
   const [presentacion, setPresentacion] = useState(inicial?.presentacion ?? '');
   const [costo, setCosto] = useState(String(inicial?.costo ?? ''));
+  const [unidades, setUnidades] = useState(
+    unidadesIniciales == null ? '' : String(unidadesIniciales),
+  );
   const [plazo, setPlazo] = useState(String(inicial?.plazo_entrega ?? ''));
   const [obs, setObs] = useState(inicial?.observaciones ?? '');
   const [error, setError] = useState('');
@@ -284,6 +318,7 @@ function FormProveedor({
         codigoProveedor: codigo,
         presentacion,
         costo: Number(costo.replace(',', '.')),
+        unidadesPorBulto: unidades.replace(',', '.'),
         plazoEntrega: plazo ? Number(plazo) : undefined,
         observaciones: obs,
       });
@@ -325,13 +360,30 @@ function FormProveedor({
         </label>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-4 gap-3">
         <label className="block">
-          <span className="block text-xs text-verde-claro mb-1">Costo</span>
+          <span className="block text-xs text-verde-claro mb-1">
+            Costo por unidad
+          </span>
           <input
             value={costo}
             onChange={(e) => setCosto(e.target.value)}
             inputMode="decimal"
+            className="input num text-right"
+          />
+        </label>
+
+        {/* El divisor para pasar del precio de la factura al costo
+            por unidad. Vacío quiere decir que lo vende por unidad. */}
+        <label className="block">
+          <span className="block text-xs text-verde-claro mb-1">
+            Unidades por bulto
+          </span>
+          <input
+            value={unidades}
+            onChange={(e) => setUnidades(e.target.value)}
+            inputMode="decimal"
+            placeholder="12"
             className="input num text-right"
           />
         </label>
