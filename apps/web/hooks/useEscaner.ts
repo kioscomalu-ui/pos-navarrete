@@ -29,7 +29,13 @@ export function useEscaner(
       if (e.key === 'Enter') {
         if (buffer.current.length >= 6) {
           onCodigo(buffer.current);
+          // Este Enter es el que el lector manda al final del código,
+          // no una orden de la persona. Hay que frenarlo acá para que
+          // no lo tome también el atajo de cobrar de la pantalla de
+          // caja: preventDefault solo no alcanza, porque no impide
+          // que los demás listeners de window se enteren.
           e.preventDefault();
+          e.stopImmediatePropagation();
         }
         buffer.current = '';
         return;

@@ -19,8 +19,19 @@ export function CobroEfectivo({ total, onConfirmar, onCancelar }: Props) {
 
   useEffect(() => { input.current?.focus(); }, []);
 
-  const monto = Number(recibido.replace(',', '.')) || 0;
-  const vuelto = monto > 0 ? new Decimal(monto).minus(total).toNumber() : 0;
+  /*
+   * Con el campo vacío se cobra justo. Antes había que tipear el
+   * importe o ir al botón "Justo" con el mouse, y el caso más común
+   * del mostrador es justamente ese: el cliente paga lo exacto.
+   *
+   * Así la venta en efectivo queda en Enter, Enter, Enter: uno abre
+   * este cuadro, otro cobra justo, y el tercero cierra el
+   * comprobante y deja la pantalla lista para el que sigue.
+   */
+  const vacio = recibido.trim() === '';
+  const tipeado = Number(recibido.replace(',', '.')) || 0;
+  const monto = vacio ? total : tipeado;
+  const vuelto = new Decimal(monto).minus(total).toNumber();
   const alcanza = monto >= total;
 
   /** Sugerencias: el importe exacto y los billetes que lo superan */
@@ -52,19 +63,28 @@ export function CobroEfectivo({ total, onConfirmar, onCancelar }: Props) {
         <div>
           <label className="block text-sm text-neutral-500 mb-1.5">
             Recibido
+            <span className="float-right text-neutral-400">
+              vacío = justo
+            </span>
           </label>
           <input
             ref={input}
             value={recibido}
             onChange={(e) => setRecibido(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); confirmar(); }
+              // Sin el corte por repetición, dejar el Enter apretado
+              // cobraba antes de que el vendedor mirara el total.
+              if (e.key === 'Enter' && !e.repeat) {
+                e.preventDefault();
+                confirmar();
+              }
               if (e.key === 'Escape') { e.preventDefault(); onCancelar(); }
             }}
             inputMode="decimal"
-            placeholder="0,00"
+            placeholder={formatearPrecio(total)}
             className="w-full px-4 py-3 text-3xl font-mono text-right border border-neutral-300
-                       rounded focus:outline-none focus:border-neutral-900"
+                       rounded focus:outline-none focus:border-neutral-900
+                       placeholder:text-neutral-300"
           />
         </div>
 
@@ -82,15 +102,15 @@ export function CobroEfectivo({ total, onConfirmar, onCancelar }: Props) {
 
         <div
           className={`rounded p-4 text-center ${
-            monto === 0
-              ? 'bg-neutral-50 text-neutral-400'
+            vacio
+              ? 'bg-neutral-50 text-neutral-500'
               : alcanza
                 ? 'bg-emerald-50'
                 : 'bg-red-50 text-red-700'
           }`}
         >
           <p className="text-sm">
-            {monto === 0 ? 'Vuelto' : alcanza ? 'Vuelto' : 'Falta'}
+            {vacio ? 'Cobra justo, sin vuelto' : alcanza ? 'Vuelto' : 'Falta'}
           </p>
           <p className="text-3xl font-mono font-semibold">
             {formatearPrecio(Math.abs(vuelto))}
@@ -109,7 +129,8 @@ export function CobroEfectivo({ total, onConfirmar, onCancelar }: Props) {
             disabled={!alcanza}
             className="flex-1 py-2.5 bg-neutral-900 text-white rounded font-medium disabled:opacity-30"
           >
-            Cobrar <kbd className="text-xs text-neutral-400">Enter</kbd>
+            {vacio ? 'Cobrar justo' : 'Cobrar'}{' '}
+            <kbd className="text-xs text-neutral-400">Enter</kbd>
           </button>
         </div>
       </div>

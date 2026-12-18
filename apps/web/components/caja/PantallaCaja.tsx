@@ -85,6 +85,8 @@ export function PantallaCaja(props: Props) {
   const [reintentando, setReintentando] = useState(false);
   const [ultimaVenta, setUltimaVenta] = useState<VentaLocal | null>(null);
   const inputPeso = useRef<HTMLInputElement>(null);
+  /** Cuándo llegó la última tecla, para separar al escáner de la persona */
+  const ultimaTecla = useRef(0);
 
   const puedeMoverEfectivo = props.rol === 'admin' || props.rol === 'gerente';
 
@@ -264,8 +266,13 @@ export function PantallaCaja(props: Props) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      const desdeUltimaTecla = performance.now() - ultimaTecla.current;
+      ultimaTecla.current = performance.now();
+
       if (ultimaVenta) {
-        if (e.key === 'Enter') {
+        // Sin el corte por repetición, dejar el Enter apretado se
+        // comía esta pantalla antes de que el vendedor la viera.
+        if (e.key === 'Enter' && !e.repeat) {
           e.preventDefault();
           setUltimaVenta(null);
         }
@@ -293,6 +300,34 @@ export function PantallaCaja(props: Props) {
         avisoCierre ||
         !caja
       ) {
+        return;
+      }
+
+      // Enter cobra en efectivo. Es lo que más se hace en el mostrador
+      // y con F1 había que sacar la mano del teclado para llegar.
+      //
+      // El problema es que el lector de códigos de barras termina cada
+      // lectura con un Enter, así que hay que distinguir uno del otro.
+      // Van tres filtros, cada uno tapa un agujero del anterior:
+      //
+      //   1. defaultPrevented / stopImmediatePropagation: el hook del
+      //      escáner frena el Enter que ya consumió como fin de código.
+      //      Depende de que su listener corra primero, cosa que no
+      //      está garantizada para siempre, de ahí los otros dos.
+      //   2. el tiempo desde la tecla anterior: el escáner tipea a
+      //      menos de 100 ms por tecla, una persona no.
+      //   3. el foco: si está escribiendo en un campo (el peso de una
+      //      pesada, por ejemplo), ese Enter es de ese campo.
+      if (e.key === 'Enter') {
+        if (e.defaultPrevented || e.repeat) return;
+        if (desdeUltimaTecla < 150) return;
+
+        const foco = e.target as HTMLElement | null;
+        const tag = foco?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+        e.preventDefault();
+        cobrar('efectivo');
         return;
       }
 
@@ -764,7 +799,7 @@ export function PantallaCaja(props: Props) {
 
         <div className="space-y-2">
           <BotonCobro
-            tecla="F1"
+            tecla="Enter"
             label="Efectivo"
             onClick={() => cobrar('efectivo')}
             disabled={carrito.items.length === 0}
