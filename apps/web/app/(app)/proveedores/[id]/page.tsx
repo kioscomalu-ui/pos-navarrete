@@ -13,6 +13,8 @@ interface FilaArticulo {
   costo: number;
   es_principal: boolean;
   ultimo_cambio: string | null;
+  /** Lo tiene como principal pero no hay fila en articulos_proveedores */
+  sin_relacion: boolean;
 }
 
 export default async function FichaProveedor({
@@ -34,6 +36,7 @@ export default async function FichaProveedor({
   if (!proveedor) notFound();
 
   const filas = (articulos ?? []) as FilaArticulo[];
+  const sueltos = filas.filter((f) => f.sin_relacion);
 
   return (
     <div className="space-y-5">
@@ -134,6 +137,13 @@ export default async function FichaProveedor({
                           principal
                         </span>
                       )}
+                      {f.sin_relacion && (
+                        <span className="text-[0.65rem] uppercase tracking-wide
+                                         bg-ambar-dial/20 text-ambar-dial px-1.5 py-0.5
+                                         rounded ml-2">
+                          sin cargar
+                        </span>
+                      )}
                     </td>
                     <td className="num px-4 py-2.5 text-xs">
                       {f.codigo_proveedor ?? '—'}
@@ -141,7 +151,23 @@ export default async function FichaProveedor({
                     <td className="px-4 py-2.5 text-xs text-verde-claro">
                       {f.presentacion ?? '—'}
                     </td>
-                    <td className="num px-4 py-2.5 text-right font-medium">
+                    {/*
+                      En los que no tienen relación, el número es el
+                      costo del artículo y no un costo pactado con
+                      este proveedor. Va apagado para que se note.
+                    */}
+                    <td
+                      className={`num px-4 py-2.5 text-right ${
+                        f.sin_relacion
+                          ? 'text-verde-claro/60'
+                          : 'font-medium'
+                      }`}
+                      title={
+                        f.sin_relacion
+                          ? 'Costo del artículo. No hay costo cargado para este proveedor.'
+                          : undefined
+                      }
+                    >
                       {formatearPrecio(Number(f.costo))}
                     </td>
                     <td className="num px-4 py-2.5 text-right text-xs text-verde-claro">
@@ -159,6 +185,17 @@ export default async function FichaProveedor({
             <p className="px-4 py-12 text-center text-sm text-verde-claro/70">
               Todavía no le asignaste artículos. Se hace desde la ficha de cada
               artículo, en el panel de proveedores.
+            </p>
+          )}
+
+          {sueltos.length > 0 && (
+            <p className="px-4 py-3 border-t border-tiza/40 text-xs text-verde-claro">
+              {sueltos.length === 1
+                ? 'Un artículo lo tiene como proveedor principal'
+                : `${sueltos.length} artículos lo tienen como proveedor principal`}{' '}
+              pero sin el código ni el costo de este proveedor cargados. Entrá
+              a cada uno y completalos en el panel de proveedores; hasta
+              entonces no se le puede cargar una compra por código.
             </p>
           )}
         </div>
