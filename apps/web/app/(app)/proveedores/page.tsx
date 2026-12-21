@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase-server';
 import { getSesion, puedeEditarCatalogo } from '@/lib/sesion';
+import { BotonBorrarProveedor } from '@/components/proveedores/BotonBorrarProveedor';
 
 interface FilaProveedor {
   id: string;
@@ -24,8 +25,25 @@ export default async function ProveedoresPage() {
   if (!puedeEditarCatalogo(sesion.rol)) redirect('/articulos');
 
   const supabase = await createClient();
-  const { data } = await supabase.rpc('resumen_proveedores');
+
+  /*
+   * Los borrables salen del servidor, no se deducen de los números
+   * de esta pantalla: un proveedor sin artículos puede igual tener
+   * pagos en caja o cambios de costo registrados, y eso acá no se
+   * ve. La lista la arma proveedores_borrables().
+   */
+  const [{ data }, { data: borrablesData }] = await Promise.all([
+    supabase.rpc('resumen_proveedores'),
+    supabase.rpc('proveedores_borrables'),
+  ]);
+
   const filas = (data ?? []) as FilaProveedor[];
+  const borrables = new Set(
+    ((borrablesData ?? []) as { proveedor_id: string }[]).map(
+      (b) => b.proveedor_id,
+    ),
+  );
+  const puedeBorrar = sesion.rol === 'admin';
 
   const activos = filas.filter((f) => f.activo);
 
@@ -124,7 +142,8 @@ export default async function ProveedoresPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 mt-3 pt-3 border-t border-tiza/40 text-xs">
+            <div className="flex gap-3 mt-3 pt-3 border-t border-tiza/40 text-xs
+                            flex-wrap items-center">
               <Link
                 href={`/proveedores/${p.id}`}
                 className="text-verde-claro hover:text-verde-esmalte"
@@ -137,6 +156,15 @@ export default async function ProveedoresPage() {
               >
                 Editar
               </Link>
+
+              {/*
+                Solo aparece en los que no tienen ningún movimiento.
+                En los demás no hay botón: para esos está dar de baja,
+                que conserva el historial de compras.
+              */}
+              {puedeBorrar && borrables.has(p.id) && (
+                <BotonBorrarProveedor id={p.id} nombre={p.nombre} />
+              )}
             </div>
           </div>
         ))}

@@ -89,3 +89,30 @@ export async function alternarActivoProveedor(id: string, activo: boolean) {
   revalidatePath('/proveedores');
   revalidatePath(`/proveedores/${id}`);
 }
+
+/**
+ * Borra un proveedor que no tiene ningún movimiento.
+ *
+ * El control de verdad está en la función del servidor: cuenta los
+ * artículos, los costos y los pagos, y si encuentra alguno no borra.
+ * Acá se corta antes solo para no hacer un viaje al pedo.
+ *
+ * Borrar es irreversible, así que queda para el administrador. El
+ * resto tiene "dar de baja", que es lo correcto cuando hay historial.
+ */
+export async function eliminarProveedor(id: string) {
+  const sesion = await getSesion();
+  if (sesion.rol !== 'admin') {
+    throw new Error('Solo un administrador puede borrar proveedores');
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('eliminar_proveedor', { p_id: id });
+
+  // El mensaje viene del RAISE de la función y ya está escrito para
+  // que lo lea una persona: tiene el nombre y qué lo está reteniendo.
+  if (error) throw new Error(error.message);
+
+  revalidatePath('/proveedores');
+  revalidatePath(`/proveedores/${id}`);
+}
