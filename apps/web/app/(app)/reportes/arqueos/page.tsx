@@ -316,7 +316,7 @@ function Tarjeta({
   return (
     <div className="bg-white border border-neutral-200 rounded p-4">
       <div className="text-xs text-neutral-500">{etiqueta}</div>
-      <div className={`font-mono mt-1 text-lg ${alerta ? 'text-amber-700' : ''}`}>
+      <div className={`font-mono mt-1 cifra ${alerta ? 'text-amber-700' : ''}`}>
         {valor}
       </div>
     </div>

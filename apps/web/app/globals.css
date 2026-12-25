@@ -10,6 +10,14 @@ html, body {
   overflow-x: clip;
 }
 
+/* Safari en iPhone agranda por su cuenta el texto de algunos
+   bloques cuando la página le parece angosta. En los reportes eso
+   inflaba los importes. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 
 @theme {
   /* --- Color --- */
@@ -89,6 +97,22 @@ input[type='number'] {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+/* Importes de las tarjetas de reportes.
+   En el teléfono las tarjetas quedan a media pantalla: con un
+   tamaño fijo, un importe de siete cifras no entraba y se cortaba
+   contra el borde. El clamp lo achica según el ancho de pantalla y
+   lo frena en el tamaño de siempre de la tablet para arriba, así en
+   la computadora se ve igual que antes. */
+.cifra {
+  font-size: clamp(0.8rem, 3.4vw, 1.125rem);
+  line-height: 1.3;
+}
+
+.cifra-grande {
+  font-size: clamp(0.95rem, 4.4vw, 1.5rem);
+  line-height: 1.25;
 }
 
 /* ============================================================

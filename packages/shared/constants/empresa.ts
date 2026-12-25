@@ -53,9 +53,15 @@ export function formatearImporte(monto: number): string {
   });
 }
 
-/** Con símbolo: 3600 → "$ 3.600,00" */
+/**
+ * Con símbolo: 3600 → "$ 3.600,00"
+ *
+ * El espacio es duro (U+00A0) a propósito. Con un espacio común, en
+ * pantallas angostas el renglón se cortaba justo ahí y el signo
+ * quedaba solo arriba del número.
+ */
 export function formatearPrecio(monto: number): string {
-  return `${LOCALE.simboloMoneda} ${formatearImporte(monto)}`;
+  return `${LOCALE.simboloMoneda}\u00A0${formatearImporte(monto)}`;
 }
 
 /** Fecha corta: "12/08/2026 14:32" */

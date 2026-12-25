@@ -374,7 +374,9 @@ function Tarjeta({
     <div className="bg-white border border-neutral-200 rounded p-4">
       <div className="text-xs text-neutral-500">{etiqueta}</div>
       <div
-        className={`font-mono mt-1 ${destacar ? 'text-2xl font-semibold' : 'text-lg'}`}
+        className={`font-mono mt-1 ${
+          destacar ? 'cifra-grande font-semibold' : 'cifra'
+        }`}
       >
         {valor}
       </div>
