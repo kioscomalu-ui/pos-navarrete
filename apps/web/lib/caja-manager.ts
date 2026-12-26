@@ -156,26 +156,50 @@ export async function reconciliarCajasLocales(
 
   if (abiertas.length === 0) return 0;
 
+  /*
+   * Se busca por vendedor y fecha, no por id.
+   *
+   * registrar_caja, del lado del servidor, ubica la caja por
+   * vendedor + fecha y conserva el id que esa fila ya tenía. Si este
+   * equipo creó la caja con un id propio, el servidor actualizó la
+   * suya y el id local quedó huérfano: buscar por id no devolvía
+   * nada y la caja seguía figurando abierta acá para siempre.
+   *
+   * Le pasó a la caja de Elsa del 18/12: cerrada desde el panel el
+   * día 20 y el equipo la seguía avisando el 26. Vendedor + fecha es
+   * la misma clave que usa el servidor, así que la encuentra tenga
+   * el id que tenga.
+   */
+  const fechas = [...new Set(abiertas.map((c) => c.fecha))];
+
   const { data, error } = await supabase
     .from('cajas_vendedor')
-    .select('id, estado, efectivo_inicial')
-    .in(
-      'id',
-      abiertas.map((c) => c.id),
-    );
+    .select('id, fecha, estado, efectivo_inicial')
+    .eq('vendedor_id', vendedorId)
+    .in('fecha', fechas);
 
   if (error || !data) return 0;
 
-  const locales = new Map(abiertas.map((c) => [c.id, c]));
+  const delServidor = new Map(
+    (data as {
+      id: string;
+      fecha: string;
+      estado: string;
+      efectivo_inicial: number | string;
+    }[]).map((f) => [f.fecha, f]),
+  );
+
   let corregidas = 0;
 
-  for (const fila of data as {
-    id: string;
-    estado: string;
-    efectivo_inicial: number | string;
-  }[]) {
-    const local = locales.get(fila.id);
-    if (!local) continue;
+  for (const local of abiertas) {
+    const fila = delServidor.get(local.fecha);
+
+    /*
+     * Sin fila en el servidor, esa caja todavía no llegó. Se deja
+     * abierta a propósito: puede tener ventas o movimientos
+     * esperando en la cola, y cerrarla acá los dejaría colgados.
+     */
+    if (!fila) continue;
 
     const cambios: Partial<CajaLocal> = {};
 
@@ -191,16 +215,19 @@ export async function reconciliarCajasLocales(
      * con SU copia, así que el arqueo le habría dado un faltante
      * imposible. Para el registro de la caja manda el servidor.
      */
-    const delServidor = Number(fila.efectivo_inicial);
+    const fondoServidor = Number(fila.efectivo_inicial);
     if (
-      Number.isFinite(delServidor) &&
-      Math.abs(delServidor - local.efectivoInicial) > 0.009
+      Number.isFinite(fondoServidor) &&
+      Math.abs(fondoServidor - local.efectivoInicial) > 0.009
     ) {
-      cambios.efectivoInicial = delServidor;
+      cambios.efectivoInicial = fondoServidor;
     }
 
     if (Object.keys(cambios).length > 0) {
-      await dbLocal.cajas.update(fila.id, cambios);
+      // Se actualiza por el id LOCAL. El del servidor puede ser otro
+      // y cambiarlo acá dejaría sin dueño a los movimientos de caja
+      // que todavía apuntan al viejo.
+      await dbLocal.cajas.update(local.id, cambios);
       corregidas++;
     }
   }

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getSesion } from '@/lib/sesion';
+import { fechaHoyArgentina } from '@/lib/rangos-fecha';
 import { cajasAbiertasDetalle } from './acciones';
 import { TablaCajasAbiertas } from '@/components/admin/TablaCajasAbiertas';
 
@@ -11,7 +12,13 @@ export default async function CajasAbiertasPage() {
 
   const todasLasAbiertas = await cajasAbiertasDetalle();
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  /*
+   * Hora argentina, no UTC. Vercel corre en UTC: con toISOString(),
+   * de las 21:00 en adelante "hoy" era el día siguiente y las cajas
+   * abiertas de la tarde caían en la sección roja de sin cerrar,
+   * como si tuvieran un día de atraso.
+   */
+  const hoy = fechaHoyArgentina();
   const cajasHoy = todasLasAbiertas.filter((c) => c.fecha >= hoy);
   const cajasSinCerrar = todasLasAbiertas.filter((c) => c.fecha < hoy);
 

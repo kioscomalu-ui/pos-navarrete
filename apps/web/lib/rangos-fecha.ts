@@ -37,6 +37,17 @@ function isoDeLocal(d: Date): string {
   return `${anio}-${mes}-${dia}`;
 }
 
+/**
+ * Hoy en hora argentina, como YYYY-MM-DD.
+ *
+ * Para comparar contra cajas_vendedor.fecha, que es una fecha a
+ * secas. Con toISOString() se usaba la fecha UTC y a partir de las
+ * 21:00 de acá daba la de mañana.
+ */
+export function fechaHoyArgentina(): string {
+  return isoDeLocal(hoyLocal());
+}
+
 export const RANGOS = {
   hoy: (): RangoFechas => {
     const h = isoDeLocal(hoyLocal());

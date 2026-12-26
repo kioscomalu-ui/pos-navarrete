@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase-server';
 import { getSesion } from '@/lib/sesion';
+import { fechaHoyArgentina } from '@/lib/rangos-fecha';
 
 export interface CajaAbiertaDetalle {
   id: string;
@@ -26,7 +27,7 @@ export async function cajasAbiertasDetalle(): Promise<CajaAbiertaDetalle[]> {
 
 export async function cajasSinCerrarDetalle(): Promise<CajaAbiertaDetalle[]> {
   const supabase = await createClient();
-  const hoy = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const hoy = fechaHoyArgentina(); // UTC daba la fecha de mañana pasadas las 21
   const { data } = await supabase.rpc('cajas_abiertas_detalle');
   const todas = (data ?? []) as CajaAbiertaDetalle[];
   // Cajas de días anteriores (no de hoy)
