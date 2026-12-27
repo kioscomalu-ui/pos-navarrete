@@ -17,6 +17,33 @@ const POR_PAGINA = 50;
 /** Cuántas coincidencias por código de proveedor se muestran como máximo */
 const MAX_POR_PROVEEDOR = 8;
 
+/**
+ * Columnas por las que se puede ordenar.
+ *
+ * `columna` es el nombre en la base, que no siempre coincide con el
+ * del encabezado. `asc` es hacia dónde ordena el primer clic: los
+ * textos arrancan de la A a la Z y los números de mayor a menor,
+ * que es lo que uno busca cuando hace clic en Costo o en Margen.
+ *
+ * margen_pct no es una columna de la tabla sino una función que
+ * recibe la fila; PostgREST la trata como si fuera una columna más.
+ * Así el orden sale de la base, sobre todos los artículos, y no de
+ * reordenar las cincuenta filas que ya salieron.
+ *
+ * Stock queda afuera a propósito: vive en stock_sucursal, una tabla
+ * aparte, y PostgREST no ordena la tabla principal por una columna
+ * de otra. Eso necesita una función propia.
+ */
+const ORDENABLES = {
+  nombre: { columna: 'nombre', asc: true },
+  codigo: { columna: 'codigo_barras', asc: true },
+  costo: { columna: 'costo_unitario', asc: false },
+  precio: { columna: 'precio_venta_final', asc: false },
+  margen: { columna: 'margen_pct', asc: false },
+} as const;
+
+type CampoOrden = keyof typeof ORDENABLES;
+
 interface StockFila {
   cantidad_disponible: number;
   sucursal_id: string;
@@ -33,9 +60,22 @@ function limpiarTermino(q: string): string {
 export default async function ArticulosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; inactivos?: string; pagina?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    inactivos?: string;
+    pagina?: string;
+    orden?: string;
+    dir?: string;
+  }>;
 }) {
-  const { q, inactivos, pagina: paginaParam } = await searchParams;
+  const {
+    q,
+    inactivos,
+    pagina: paginaParam,
+    orden: ordenParam,
+    dir: dirParam,
+  } = await searchParams;
+
   const verInactivos = inactivos === '1';
   const termino = q ? limpiarTermino(q) : '';
 
@@ -43,27 +83,50 @@ export default async function ArticulosPage({
   const desde = (pagina - 1) * POR_PAGINA;
   const hasta = desde + POR_PAGINA - 1;
 
+  const orden: CampoOrden =
+    ordenParam && ordenParam in ORDENABLES
+      ? (ordenParam as CampoOrden)
+      : 'nombre';
+
+  const ascendente =
+    dirParam === 'asc' ? true
+    : dirParam === 'desc' ? false
+    : ORDENABLES[orden].asc;
+
   const sesion = await getSesion();
   const supabase = await createClient();
 
   // --- Búsqueda principal: nombre, código de barras o código interno ---
-  let query = supabase
-    .from('articulos')
-    .select(SELECT_ARTICULO, { count: 'exact' })
-    .order('nombre')
-    .range(desde, hasta);
+  function armarQuery(campo: string, asc: boolean) {
+    let qy = supabase
+      .from('articulos')
+      .select(SELECT_ARTICULO, { count: 'exact' })
+      // Sin nullsFirst los nulos encabezan la lista al ordenar
+      // descendente, y la primera página queda llena de artículos
+      // sin costo o sin código cargado.
+      .order(campo, { ascending: asc, nullsFirst: false })
+      // Desempate estable: sin esto, dos artículos con el mismo
+      // costo pueden cambiar de orden entre páginas y uno aparece
+      // dos veces mientras otro no sale nunca.
+      .order('nombre', { ascending: true })
+      .range(desde, hasta);
 
-  if (!verInactivos) query = query.eq('activo', true);
+    if (!verInactivos) qy = qy.eq('activo', true);
 
-  if (termino) {
-    query = query.or(
-      [
-        `nombre.ilike.%${termino}%`,
-        `codigo_barras.ilike.%${termino}%`,
-        `codigo_interno.ilike.%${termino}%`,
-      ].join(','),
-    );
+    if (termino) {
+      qy = qy.or(
+        [
+          `nombre.ilike.%${termino}%`,
+          `codigo_barras.ilike.%${termino}%`,
+          `codigo_interno.ilike.%${termino}%`,
+        ].join(','),
+      );
+    }
+
+    return qy;
   }
+
+  const query = armarQuery(ORDENABLES[orden].columna, ascendente);
 
   // --- Búsqueda por código de proveedor: corre en paralelo, siempre que
   //     haya término — no solo cuando la de arriba no encuentra nada.
@@ -73,8 +136,22 @@ export default async function ArticulosPage({
     ? supabase.rpc('buscar_por_codigo_proveedor', { p_texto: termino })
     : Promise.resolve({ data: null as any, error: null });
 
-  const [{ data, error, count }, { data: coincidenciasProveedor }] =
+  let [{ data, error, count }, { data: coincidenciasProveedor }] =
     await Promise.all([query, busquedaProveedor]);
+
+  /*
+   * Si el orden pedido falla, se reintenta por nombre. El caso real
+   * es margen_pct: si todavía no se creó en la base, la consulta
+   * vuelve con error y el catálogo entero quedaría en blanco. Un
+   * orden equivocado molesta; una página de artículos vacía frena
+   * el mostrador.
+   */
+  if (error && orden !== 'nombre') {
+    const reintento = await armarQuery('nombre', true);
+    data = reintento.data;
+    count = reintento.count;
+    error = reintento.error;
+  }
 
   const articulos = data ?? [];
   const total = count ?? 0;
@@ -112,13 +189,37 @@ export default async function ArticulosPage({
   };
   const puedeEditar = puedeEditarCatalogo(sesion.rol);
 
-  function urlPagina(p: number): string {
+  /** Los parámetros que sobreviven a cualquier navegación */
+  function base(): URLSearchParams {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (verInactivos) params.set('inactivos', '1');
+    return params;
+  }
+
+  function urlPagina(p: number): string {
+    const params = base();
+    if (ordenParam) params.set('orden', ordenParam);
+    if (dirParam) params.set('dir', dirParam);
     if (p > 1) params.set('pagina', String(p));
     const qs = params.toString();
     return qs ? `/articulos?${qs}` : '/articulos';
+  }
+
+  /**
+   * Clic en un encabezado. Si ya se está ordenando por esa columna
+   * se da vuelta; si no, arranca por donde conviene según el tipo de
+   * dato. Vuelve a la página 1: seguir en la 7 con otro orden
+   * muestra artículos que no tienen nada que ver.
+   */
+  function urlOrden(campo: CampoOrden): string {
+    const params = base();
+    const invertir = orden === campo;
+    const asc = invertir ? !ascendente : ORDENABLES[campo].asc;
+
+    params.set('orden', campo);
+    params.set('dir', asc ? 'asc' : 'desc');
+    return `/articulos?${params.toString()}`;
   }
 
   return (
@@ -199,11 +300,17 @@ export default async function ArticulosPage({
           <table className="w-full text-sm min-w-[44rem]">
             <thead className="bg-papel text-verde-claro text-xs uppercase tracking-wide">
               <tr>
-                <th className="text-left font-medium px-4 py-2.5">Artículo</th>
-                <th className="text-left font-medium px-4 py-2.5">Código</th>
-                <th className="text-right font-medium px-4 py-2.5">Costo</th>
-                <th className="text-right font-medium px-4 py-2.5">Precio</th>
-                <th className="text-right font-medium px-4 py-2.5">Margen</th>
+                <ThOrden campo="nombre" label="Artículo" izquierda
+                         orden={orden} ascendente={ascendente} urlOrden={urlOrden} />
+                <ThOrden campo="codigo" label="Código" izquierda
+                         orden={orden} ascendente={ascendente} urlOrden={urlOrden} />
+                <ThOrden campo="costo" label="Costo"
+                         orden={orden} ascendente={ascendente} urlOrden={urlOrden} />
+                <ThOrden campo="precio" label="Precio"
+                         orden={orden} ascendente={ascendente} urlOrden={urlOrden} />
+                <ThOrden campo="margen" label="Margen"
+                         orden={orden} ascendente={ascendente} urlOrden={urlOrden} />
+                {/* Stock no se puede ordenar: está en otra tabla */}
                 <th className="text-right font-medium px-4 py-2.5">Stock</th>
                 <th className="w-16 px-4 py-2.5"></th>
                 <th className="w-24 px-4 py-2.5"></th>
@@ -300,6 +407,53 @@ export default async function ArticulosPage({
         </div>
       )}
     </div>
+  );
+}
+
+// ====================================================================
+// Encabezado ordenable
+// ====================================================================
+
+function ThOrden({
+  campo,
+  label,
+  orden,
+  ascendente,
+  urlOrden,
+  izquierda,
+}: {
+  campo: CampoOrden;
+  label: string;
+  orden: CampoOrden;
+  ascendente: boolean;
+  urlOrden: (campo: CampoOrden) => string;
+  izquierda?: boolean;
+}) {
+  const activo = orden === campo;
+
+  return (
+    <th
+      className={`font-medium px-4 py-2.5 ${
+        izquierda ? 'text-left' : 'text-right'
+      }`}
+    >
+      <Link
+        href={urlOrden(campo)}
+        className={`inline-flex items-center gap-1 hover:text-verde-esmalte ${
+          activo ? 'text-verde-esmalte' : ''
+        }`}
+      >
+        {label}
+        {/*
+          La flecha también va en las columnas inactivas, apenas
+          visible. Sin eso un encabezado ordenable se ve igual que
+          uno común y nadie se entera de que se puede clickear.
+        */}
+        <span className={`text-[0.6rem] ${activo ? '' : 'opacity-25'}`}>
+          {activo ? (ascendente ? '▲' : '▼') : '▼'}
+        </span>
+      </Link>
+    </th>
   );
 }
 

@@ -217,7 +217,14 @@ function ThOrden({
   const activo = orden === campo;
 
   return (
-    <th className={`font-medium px-4 py-2.5 text-${align}`}>
+    // Tailwind no genera clases armadas en tiempo de ejecución:
+    // text-${align} no existía en el CSS y la alineación no se
+    // aplicaba. Van escritas enteras.
+    <th
+      className={`font-medium px-4 py-2.5 ${
+        align === 'left' ? 'text-left' : 'text-right'
+      }`}
+    >
       <Link
         href={urlOrden(campo)}
         className={`inline-flex items-center gap-1 hover:text-neutral-900 ${
@@ -225,7 +232,11 @@ function ThOrden({
         }`}
       >
         {label}
-        {activo && <span className="text-[0.65rem]">{direccion === 'asc' ? '▲' : '▼'}</span>}
+        {/* La flecha también en las inactivas, tenue: sin eso un
+            encabezado ordenable se ve igual que uno común. */}
+        <span className={`text-[0.65rem] ${activo ? '' : 'opacity-25'}`}>
+          {activo ? (direccion === 'asc' ? '▲' : '▼') : '▼'}
+        </span>
       </Link>
     </th>
   );
