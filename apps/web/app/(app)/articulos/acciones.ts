@@ -64,6 +64,20 @@ const esquema = z.object({
 
 export type EstadoForm = { error?: string; campo?: string };
 
+/**
+ * A dónde volver después de guardar.
+ *
+ * Viene en un campo oculto del formulario con la dirección del
+ * listado tal como lo dejó la persona: búsqueda, orden, página y el
+ * ancla de la fila. Se acepta solo si apunta al listado de
+ * artículos; si no, cualquiera podría armar un formulario que al
+ * guardar mande a otro sitio.
+ */
+function destinoAlGuardar(valor: FormDataEntryValue | null): string {
+  const v = typeof valor === 'string' ? valor : '';
+  return /^\/articulos(\?|#|$)/.test(v) ? v : '/articulos';
+}
+
 export async function guardarArticulo(
   _prev: EstadoForm,
   formData: FormData,
@@ -72,6 +86,8 @@ export async function guardarArticulo(
   if (!puedeEditarCatalogo(sesion.rol)) {
     return { error: 'No tenés permisos para editar el catálogo' };
   }
+
+  const volver = destinoAlGuardar(formData.get('volver'));
 
   const parsed = esquema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
@@ -123,7 +139,7 @@ export async function guardarArticulo(
 
     revalidatePath('/articulos');
     if (id) revalidatePath(`/articulos/${id}`);
-    redirect('/articulos');
+    redirect(volver);
   }
 
   const usarManual = !!d.precioManual && !!d.precioFijo && d.precioFijo > 0;
@@ -234,7 +250,7 @@ export async function guardarArticulo(
 
   revalidatePath('/articulos');
   if (id) revalidatePath(`/articulos/${id}`);
-  redirect('/articulos');
+  redirect(volver);
 }
 
 function errorDeArticulo(error: { code?: string; message: string }): EstadoForm {

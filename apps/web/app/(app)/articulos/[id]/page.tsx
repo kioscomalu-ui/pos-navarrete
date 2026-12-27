@@ -7,10 +7,13 @@ export const dynamic = 'force-dynamic';
 
 export default async function EditarArticulo({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ volver?: string }>;
 }) {
   const { id } = await params;
+  const { volver } = await searchParams;
   const sesion = await getSesion();
   if (!puedeEditarCatalogo(sesion.rol)) redirect('/articulos');
 
@@ -34,6 +37,7 @@ export default async function EditarArticulo({
         categorias={categorias ?? []}
         proveedores={proveedores ?? []}
         reglaDefault={sucursal?.regla_redondeo ?? 'al_peso'}
+        volver={volver}
       />
     </div>
   );

@@ -57,7 +57,8 @@ export function FormArticulo({
   reglaDefault,
   margenDefault = 30,
   stockActual,
-}: Props) {
+  volver,
+}: Props & { volver?: string }) {
   const [estado, accion, guardando] = useActionState<EstadoForm, FormData>(
     guardarArticulo,
     {},
@@ -144,6 +145,10 @@ export function FormArticulo({
 
       <form action={accion} id="form-articulo" className="space-y-5">
         {articulo && <input type="hidden" name="id" value={articulo.id} />}
+
+        {/* Dónde estaba el listado cuando se entró a editar. La
+            acción vuelve ahí en vez de al principio de la lista. */}
+        {volver && <input type="hidden" name="volver" value={volver} />}
 
         <section className="bg-mostrador rounded-lg ring-1 ring-tiza/60 p-6 space-y-3">
           <input
@@ -716,7 +721,7 @@ export function FormArticulo({
         </button>
 
         <Link
-          href="/articulos"
+          href={volver ?? '/articulos'}
           className="block w-full py-2.5 text-center text-sm rounded-lg
                      bg-mostrador ring-1 ring-tiza/60"
         >

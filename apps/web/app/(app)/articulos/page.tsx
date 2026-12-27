@@ -207,6 +207,13 @@ export default async function ArticulosPage({
   }
 
   /**
+   * La dirección exacta de esta vista del listado: búsqueda, orden
+   * y página. Se le pasa a la ficha del artículo para que al
+   * guardar vuelva acá y no al principio de todo.
+   */
+  const urlDeEstaVista = urlPagina(pagina);
+
+  /**
    * Clic en un encabezado. Si ya se está ordenando por esa columna
    * se da vuelta; si no, arranca por donde conviene según el tipo de
    * dato. Vuelve a la página 1: seguir en la 7 con otro orden
@@ -330,6 +337,7 @@ export default async function ArticulosPage({
                   ctxChat={ctxChat}
                   puedeEditar={puedeEditar}
                   codigoProveedor={mapaCodigoProveedor.get(a.id)}
+                  volver={urlDeEstaVista}
                 />
               ))}
 
@@ -341,6 +349,7 @@ export default async function ArticulosPage({
                   sucursalId={sesion.sucursalId}
                   ctxChat={ctxChat}
                   puedeEditar={puedeEditar}
+                  volver={urlDeEstaVista}
                 />
               ))}
             </tbody>
@@ -468,6 +477,7 @@ function FilaArticulo({
   ctxChat,
   puedeEditar,
   codigoProveedor,
+  volver,
 }: {
   articulo: any;
   index: number;
@@ -475,6 +485,8 @@ function FilaArticulo({
   ctxChat: { usuarioId: string; nombreUsuario: string; sucursalId: string };
   puedeEditar: boolean;
   codigoProveedor?: string;
+  /** Dirección del listado tal como está ahora, para volver al guardar */
+  volver: string;
 }) {
   const costo = Number(a.costo_unitario);
   const precio = Number(a.precio_venta_final ?? 0);
@@ -488,14 +500,25 @@ function FilaArticulo({
   const disponible = Number(stock?.cantidad_disponible ?? 0);
   const bajoMinimo = disponible < Number(a.stock_minimo);
 
+  /*
+   * El ancla y el scroll-mt son lo que hace que al volver de editar
+   * la pantalla quede parada en este renglón, debajo de la barra de
+   * navegación, en vez de arriba de todo.
+   */
+  const volverAca = `${volver}${volver.includes('#') ? '' : `#art-${a.id}`}`;
+
   return (
     <tr
-      className={`${index % 2 === 0 ? 'renglon-impar' : 'renglon-par'} ${
+      id={`art-${a.id}`}
+      className={`scroll-mt-24 ${index % 2 === 0 ? 'renglon-impar' : 'renglon-par'} ${
         !a.activo ? 'opacity-50' : ''
       } ${codigoProveedor !== undefined ? 'bg-ambar-suave' : ''}`}
     >
       <td className="px-4 py-2.5">
-        <Link href={`/articulos/${a.id}`} className="hover:underline">
+        <Link
+          href={`/articulos/${a.id}?volver=${encodeURIComponent(volverAca)}`}
+          className="hover:underline"
+        >
           {a.nombre}
         </Link>
         {a.unidad !== 'unidad' && (
